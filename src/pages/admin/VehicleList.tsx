@@ -1,7 +1,8 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { motion, useReducedMotion } from 'framer-motion'
 import { supabase } from '../../lib/supabase'
+import logo from '../../assets/logo.png'
 
 type DashboardVehicle = {
   id: string
@@ -15,6 +16,7 @@ type DashboardVehicle = {
 
 export default function VehicleList() {
   const navigate = useNavigate()
+  const reduceMotion = useReducedMotion()
 
   const [vehicles, setVehicles] = useState<DashboardVehicle[]>([])
   const [total, setTotal] = useState(0)
@@ -100,79 +102,152 @@ export default function VehicleList() {
     }).format(price)
   }
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: {
+        staggerChildren: reduceMotion ? 0 : 0.12,
+      },
+    },
+  }
+
+  const itemVariants = {
+    hidden: {
+      opacity: 0,
+      y: reduceMotion ? 0 : 20,
+    },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: {
+        duration: 0.55,
+        ease: 'easeOut' as const,
+      },
+    },
+  }
+
   return (
-    <main className="min-h-screen bg-[#f5f7f5] text-[#17251b]">
-      <header className="border-b border-[#e1e9e2] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
-          <Link to="/" className="text-sm font-bold tracking-[0.2em] text-[#003919]">
-            AUTO<span className="text-[#078243]">CONTENTMENT</span>
-            <span className="ml-2 text-xs font-normal tracking-normal text-gray-400">
-              ADMIN
-            </span>
+    <main className="min-h-screen overflow-hidden bg-[#f5f7f5] text-[#17251b]">
+
+      <motion.header
+        initial={{ opacity: 0, y: reduceMotion ? 0 : -15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6 }}
+        className="border-b border-[#e1e9e2] bg-white"
+      >
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+
+          <Link to="/">
+            <img
+              src={logo}
+              alt="AutoContentment"
+              className="h-14 w-auto max-w-[190px] object-contain"
+            />
           </Link>
 
-          <button
+          <motion.button
             onClick={handleLogout}
-            className="border border-[#dce6de] px-4 py-2 text-sm text-[#003919] transition hover:bg-[#003919] hover:text-white"
+            whileHover={reduceMotion ? undefined : { y: -2 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+            className="border border-[#dce6de] px-4 py-2 text-sm text-[#003919] transition duration-300 hover:bg-[#003919] hover:text-white"
           >
             Log out
-          </button>
+          </motion.button>
+
         </div>
-      </header>
+      </motion.header>
 
       <div className="mx-auto max-w-7xl px-5 py-12">
-        <div className="mb-10 flex flex-wrap items-center justify-between gap-5">
+
+        <motion.div
+          initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.1 }}
+          className="mb-10 flex flex-wrap items-center justify-between gap-5"
+        >
           <div>
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.25em] text-[#078243]">
               Administration
             </p>
+
             <h1 className="font-display text-4xl text-[#003919]">
               Dashboard
             </h1>
+
             <p className="mt-2 text-sm text-gray-500">
               Manage your dealership's digital showroom.
             </p>
           </div>
 
-          <Link
-            to="/admin/vehicles/new"
-            className="bg-[#078243] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#005c2c]"
+          <motion.div
+            whileHover={reduceMotion ? undefined : { y: -3 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.97 }}
           >
-            + Add new vehicle
-          </Link>
-        </div>
+            <Link
+              to="/admin/vehicles/new"
+              className="inline-block bg-[#078243] px-6 py-4 text-sm font-semibold text-white transition duration-300 hover:bg-[#005c2c]"
+            >
+              + Add new vehicle
+            </Link>
+          </motion.div>
+        </motion.div>
 
         {error && (
-          <div className="mb-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          >
             {error}
-          </div>
+          </motion.div>
         )}
 
-        <section className="mb-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <motion.section
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+          className="mb-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+        >
           {[
             { label: 'Total vehicles', value: total, note: 'All listings' },
             { label: 'Available vehicles', value: available, note: 'Currently for sale' },
             { label: 'Sold vehicles', value: sold, note: 'Completed sales' },
           ].map((item) => (
-            <div
+            <motion.div
               key={item.label}
-              className="border border-[#e4ebe5] bg-white p-7"
+              variants={itemVariants}
+              whileHover={reduceMotion ? undefined : { y: -5 }}
+              className="border border-[#e4ebe5] bg-white p-7 shadow-sm transition-shadow duration-300 hover:shadow-lg"
             >
-              <p className="text-sm text-gray-500">{item.label}</p>
+              <p className="text-sm text-gray-500">
+                {item.label}
+              </p>
+
               <p className="mt-4 text-4xl font-semibold text-[#003919]">
                 {loading ? '—' : item.value}
               </p>
-              <p className="mt-2 text-xs text-[#078243]">{item.note}</p>
-            </div>
-          ))}
-        </section>
 
-        <section className="border border-[#e4ebe5] bg-white">
+              <p className="mt-2 text-xs text-[#078243]">
+                {item.note}
+              </p>
+            </motion.div>
+          ))}
+        </motion.section>
+
+        <motion.section
+          initial={{ opacity: 0, y: reduceMotion ? 0 : 25 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.4 }}
+          className="border border-[#e4ebe5] bg-white shadow-sm"
+        >
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e8eee9] px-6 py-5">
+
             <div>
               <h2 className="text-xl font-semibold text-[#003919]">
                 Recent vehicles
               </h2>
+
               <p className="mt-1 text-xs text-gray-500">
                 Your latest inventory additions.
               </p>
@@ -180,32 +255,41 @@ export default function VehicleList() {
 
             <Link
               to="/admin/vehicles/new"
-              className="text-sm font-semibold text-[#078243] hover:underline"
+              className="text-sm font-semibold text-[#078243] transition hover:underline"
             >
               Add vehicle →
             </Link>
+
           </div>
 
           {loading ? (
-            <p className="p-8 text-sm text-gray-500">Loading dashboard...</p>
+            <div className="p-8 text-sm text-gray-500">
+              Loading dashboard...
+            </div>
           ) : vehicles.length === 0 ? (
             <div className="px-6 py-14 text-center">
+
               <h3 className="text-lg font-semibold text-[#003919]">
                 Your inventory is empty
               </h3>
+
               <p className="mt-2 text-sm text-gray-500">
                 Add your first vehicle to get started.
               </p>
+
               <Link
                 to="/admin/vehicles/new"
-                className="mt-6 inline-block bg-[#078243] px-6 py-3 text-sm font-semibold text-white"
+                className="mt-6 inline-block bg-[#078243] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#005c2c]"
               >
                 Add your first vehicle
               </Link>
+
             </div>
           ) : (
             <div className="overflow-x-auto">
+
               <table className="w-full min-w-[600px] text-left text-sm">
+
                 <thead className="bg-[#f7faf7] text-xs uppercase tracking-wider text-gray-500">
                   <tr>
                     <th className="px-6 py-4">Vehicle</th>
@@ -215,15 +299,25 @@ export default function VehicleList() {
                   </tr>
                 </thead>
 
-                <tbody>
+                <motion.tbody
+                  variants={containerVariants}
+                  initial="hidden"
+                  animate="visible"
+                >
                   {vehicles.map((vehicle) => (
-                    <tr key={vehicle.id} className="border-t border-[#edf1ed]">
+                    <motion.tr
+                      key={vehicle.id}
+                      variants={itemVariants}
+                      className="border-t border-[#edf1ed] transition-colors duration-200 hover:bg-[#f7faf7]"
+                    >
                       <td className="px-6 py-5 font-semibold text-[#003919]">
                         {vehicle.year} {vehicle.make} {vehicle.model}
                       </td>
+
                       <td className="px-6 py-5 text-gray-600">
                         {formatPrice(vehicle.price)}
                       </td>
+
                       <td className="px-6 py-5">
                         <span
                           className={
@@ -235,16 +329,19 @@ export default function VehicleList() {
                           {vehicle.status}
                         </span>
                       </td>
+
                       <td className="px-6 py-5 text-gray-500">
                         {new Date(vehicle.created_at).toLocaleDateString()}
                       </td>
-                    </tr>
+                    </motion.tr>
                   ))}
-                </tbody>
+                </motion.tbody>
+
               </table>
             </div>
           )}
-        </section>
+        </motion.section>
+
       </div>
     </main>
   )
