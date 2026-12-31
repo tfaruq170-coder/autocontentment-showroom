@@ -14,17 +14,9 @@ const Login = lazy(() => import('./pages/admin/Login'))
 const VehicleForm = lazy(() => import('./pages/admin/VehicleForm'))
 const VehicleList = lazy(() => import('./pages/admin/VehicleList'))
 
-function PageLoader() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-current border-t-transparent" />
-    </div>
-  )
-}
-
 export default function App() {
   return (
-    <Suspense fallback={<PageLoader />}>
+    <Suspense fallback={null}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
