@@ -9,36 +9,17 @@ export default function VehicleCard({
   vehicle,
   src,
   delay,
+  priority = false,
 }: {
   vehicle: Vehicle
   src?: string
   delay: number
+  priority?: boolean
 }) {
-  const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const reduceMotion = useReducedMotion()
 
   const name = `${vehicle.year} ${vehicle.make} ${vehicle.model}`
-
-  const tilt = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.pointerType !== 'mouse' || reduceMotion) return
-
-    const box = e.currentTarget.getBoundingClientRect()
-
-    e.currentTarget.style.setProperty(
-      '--rx',
-      `${((e.clientY - box.top) / box.height - 0.5) * -4}deg`,
-    )
-
-    e.currentTarget.style.setProperty(
-      '--ry',
-      `${((e.clientX - box.left) / box.width - 0.5) * 4}deg`,
-    )
-  }
-
-  const rest = (e: React.PointerEvent<HTMLElement>) => {
-    e.currentTarget.removeAttribute('style')
-  }
 
   const facts = [
     vehicle.mileage === null
@@ -50,61 +31,88 @@ export default function VehicleCard({
 
   return (
     <motion.article
-      initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+      className="ac-inventory-card"
+      initial={reduceMotion ? false : { opacity: 0, y: 35 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
+      viewport={{ once: true, amount: 0.1 }}
       transition={{
-        duration: reduceMotion ? 0 : 0.45,
+        duration: reduceMotion ? 0 : 0.7,
         delay: reduceMotion ? 0 : Math.min(delay, 0.2),
         ease: [0.22, 1, 0.36, 1],
       }}
     >
       <Link
         to={`/vehicles/${vehicle.id}`}
-        className="vehicle-card"
-        onPointerMove={tilt}
-        onPointerLeave={rest}
+        className="ac-inventory-link"
       >
-        <div
-          className={`vehicle-image ${
-            src && !loaded && !failed ? 'shimmer' : ''
-          }`}
-        >
+        <div className="ac-inventory-image">
           {src && !failed ? (
-            <img
+            <motion.img
               src={src}
               alt={name}
-              loading="lazy"
+              loading={priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : 'auto'}
               decoding="async"
-              fetchPriority="low"
-              className={loaded ? 'is-loaded' : ''}
-              onLoad={() => setLoaded(true)}
               onError={() => setFailed(true)}
+              initial={reduceMotion ? false : { scale: 1.08 }}
+              whileInView={{ scale: 1 }}
+              viewport={{ once: true }}
+              transition={{
+                duration: 1.1,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              whileHover={
+                reduceMotion ? undefined : { scale: 1.06 }
+              }
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                opacity: 1,
+              }}
             />
           ) : (
-            <div className="flex h-full min-h-[220px] items-center justify-center bg-[#e7f1e8] text-sm text-[#54745d]">
-              Vehicle image unavailable
+            <div className="ac-inventory-image-fallback">
+              Vehicle photograph unavailable
             </div>
           )}
 
+          <div className="ac-inventory-image-shade" />
+
+          <span className="ac-inventory-type">
+            {vehicle.body_type === 'suv' ? 'SUV' : 'Car'}
+          </span>
+
           {vehicle.status === 'sold' && (
-            <span className="vehicle-tag">SOLD</span>
+            <span className="ac-inventory-sold">SOLD</span>
           )}
+
+          <span className="ac-inventory-image-hint">
+            Explore vehicle <span>↗</span>
+          </span>
         </div>
 
-        <div className="vehicle-info">
-          <div>
-            <h3>{name}</h3>
-            <p>{formatPrice(vehicle.price)}</p>
+        <div className="ac-inventory-details">
+          <div className="ac-inventory-heading">
+            <div className="ac-inventory-name">
+              <p className="ac-inventory-brand">
+                {vehicle.make}
+              </p>
+              <h3>{vehicle.model}</h3>
+            </div>
 
-            {facts.length > 0 && (
-              <ul className="card-facts">
-                {facts.map((fact) => (
-                  <li key={fact}>{fact}</li>
-                ))}
-              </ul>
-            )}
+            <p className="ac-inventory-price">
+              {formatPrice(vehicle.price)}
+            </p>
           </div>
+
+          <p className="ac-inventory-specs">
+            {vehicle.year}
+            {facts.length > 0 && ` / ${facts.join(' / ')}`}
+          </p>
+
+          <span className="ac-inventory-line" />
         </div>
       </Link>
     </motion.article>

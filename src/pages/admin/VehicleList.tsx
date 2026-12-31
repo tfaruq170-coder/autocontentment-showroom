@@ -13,6 +13,7 @@ type DashboardVehicle = {
   year: number
   price: number | null
   status: 'available' | 'sold'
+  is_featured: boolean
   created_at: string
 }
 
@@ -27,7 +28,10 @@ export default function VehicleList() {
   const [available, setAvailable] = useState(0)
   const [sold, setSold] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [search, setSearch] = useState('')
 
   const loadDashboard = useCallback(async () => {
     if (!supabase) {
@@ -55,7 +59,7 @@ export default function VehicleList() {
       return
     }
 
-    const [allResult, availableResult, soldResult, recentResult] =
+    const [allResult, availableResult, soldResult, inventoryResult] =
       await Promise.all([
         supabase.from('vehicles').select('id', {
           count: 'exact',
@@ -71,16 +75,17 @@ export default function VehicleList() {
           .eq('status', 'sold'),
         supabase
           .from('vehicles')
-          .select('id, make, model, year, price, status, created_at')
-          .order('created_at', { ascending: false })
-          .limit(5),
+          .select(
+            'id, make, model, year, price, status, is_featured, created_at',
+          )
+          .order('created_at', { ascending: false }),
       ])
 
     const queryError =
       allResult.error ||
       availableResult.error ||
       soldResult.error ||
-      recentResult.error
+      inventoryResult.error
 
     if (queryError) {
       setError(queryError.message)
@@ -88,7 +93,8 @@ export default function VehicleList() {
       setTotal(allResult.count ?? 0)
       setAvailable(availableResult.count ?? 0)
       setSold(soldResult.count ?? 0)
-      setVehicles((recentResult.data ?? []) as DashboardVehicle[])
+      setVehicles((inventoryResult.data ?? []) as DashboardVehicle[])
+      setError('')
     }
 
     setLoading(false)
@@ -104,6 +110,97 @@ export default function VehicleList() {
     navigate('/admin/login', { replace: true })
   }
 
+  const updateVehicle = async (
+    id: string,
+    changes: Partial<Pick<DashboardVehicle, 'status' | 'is_featured'>>,
+    successMessage: string,
+  ) => {
+    if (!supabase || busyId) return
+
+    setBusyId(id)
+    setError('')
+    setNotice('')
+
+    const { error: updateError } = await supabase
+      .from('vehicles')
+      .update(changes)
+      .eq('id', id)
+
+    if (updateError) {
+      setError(updateError.message)
+    } else {
+      setNotice(successMessage)
+      await loadDashboard()
+    }
+
+    setBusyId('')
+  }
+
+  const handleDelete = async (vehicle: DashboardVehicle) => {
+    if (!supabase || busyId) return
+
+    const confirmed = window.confirm(
+      `Delete ${vehicle.year} ${vehicle.make} ${vehicle.model}? This action cannot be undone.`,
+    )
+
+    if (!confirmed) return
+
+    setBusyId(vehicle.id)
+    setError('')
+    setNotice('')
+
+    const { data: images, error: imageError } = await supabase
+      .from('vehicle_images')
+      .select('path')
+      .eq('vehicle_id', vehicle.id)
+
+    if (imageError) {
+      setError(imageError.message)
+      setBusyId('')
+      return
+    }
+
+    const paths = (images ?? []).map((image) => image.path)
+
+    if (paths.length) {
+      const { error: storageError } = await supabase
+        .storage
+        .from('vehicle-images')
+        .remove(paths)
+
+      if (storageError) {
+        setError(`Could not remove vehicle photos: ${storageError.message}`)
+        setBusyId('')
+        return
+      }
+    }
+
+    const { error: metadataError } = await supabase
+      .from('vehicle_images')
+      .delete()
+      .eq('vehicle_id', vehicle.id)
+
+    if (metadataError) {
+      setError(metadataError.message)
+      setBusyId('')
+      return
+    }
+
+    const { error: deleteError } = await supabase
+      .from('vehicles')
+      .delete()
+      .eq('id', vehicle.id)
+
+    if (deleteError) {
+      setError(deleteError.message)
+    } else {
+      setNotice('Vehicle deleted successfully.')
+      await loadDashboard()
+    }
+
+    setBusyId('')
+  }
+
   const formatPrice = (price: number | null) => {
     if (price === null) return 'Price on request'
 
@@ -113,6 +210,12 @@ export default function VehicleList() {
       maximumFractionDigits: 0,
     }).format(price)
   }
+
+  const filteredVehicles = vehicles.filter((vehicle) =>
+    `${vehicle.year} ${vehicle.make} ${vehicle.model}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  )
 
   const stats = [
     {
@@ -303,6 +406,15 @@ export default function VehicleList() {
           </div>
         )}
 
+        {notice && (
+          <div
+            role="status"
+            className="mb-6 border border-[#78c995]/30 bg-[#064b2a] p-4 text-sm text-[#b8edc8]"
+          >
+            {notice}
+          </div>
+        )}
+
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -315,28 +427,33 @@ export default function VehicleList() {
                 Inventory management
               </p>
               <h2 className="text-2xl font-semibold text-[#003919]">
-                Recent vehicles
+                All vehicles
               </h2>
               <p className="mt-1 text-sm text-[#54745d]">
-                Your latest additions to the showroom.
+                Edit, update or remove your showroom listings.
               </p>
             </div>
 
-            <motion.div
-              whileHover={reduceMotion ? undefined : { y: -3, scale: 1.03 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 350, damping: 20 }}
+            <Link
+              to="/admin/vehicles/new"
+              className="inline-flex items-center gap-2 bg-[#078243] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#003919]"
             >
-              <Link
-                to="/admin/vehicles/new"
-                className="group inline-flex items-center gap-2 bg-[#078243] px-5 py-3 text-sm font-semibold text-white shadow-md transition-all duration-300 hover:bg-[#003919] hover:shadow-lg"
-              >
-                <span className="text-lg transition-transform duration-300 group-hover:rotate-90">
-                  +
-                </span>
-                Add vehicle
-              </Link>
-            </motion.div>
+              + Add vehicle
+            </Link>
+          </div>
+
+          <div className="border-b border-[#cbdccc] p-5 sm:px-8">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by make, model or year..."
+              aria-label="Search inventory"
+              className="w-full max-w-md border border-[#bfd3c2] bg-white px-4 py-3 text-sm text-[#123c24] outline-none focus:border-[#078243]"
+            />
+            <p className="mt-3 text-xs text-[#54745d]">
+              Showing {filteredVehicles.length} of {vehicles.length} vehicles
+            </p>
           </div>
 
           {loading ? (
@@ -364,27 +481,33 @@ export default function VehicleList() {
                 Add your first vehicle
               </Link>
             </div>
+          ) : filteredVehicles.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#54745d]">
+              No vehicles match your search.
+            </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
+              <table className="w-full min-w-[950px] text-left text-sm">
                 <thead className="bg-[#d7e8d9] text-xs uppercase tracking-wider text-[#42644b]">
                   <tr>
                     <th className="px-6 py-4">Vehicle</th>
                     <th className="px-6 py-4">Price</th>
                     <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4">Featured</th>
                     <th className="px-6 py-4">Date added</th>
+                    <th className="px-6 py-4">Actions</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {vehicles.map((vehicle, index) => (
+                  {filteredVehicles.map((vehicle, index) => (
                     <motion.tr
                       key={vehicle.id}
                       initial={reduceMotion ? false : { opacity: 0, x: -12 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{
                         duration: 0.4,
-                        delay: reduceMotion ? 0 : index * 0.07,
+                        delay: reduceMotion ? 0 : Math.min(index * 0.04, 0.3),
                         ease,
                       }}
                       className="border-t border-[#cfdfd1] transition-colors duration-200 hover:bg-[#d9eadb]"
@@ -398,19 +521,77 @@ export default function VehicleList() {
                       </td>
 
                       <td className="px-6 py-5">
-                        <span
+                        <button
+                          disabled={busyId === vehicle.id}
+                          onClick={() =>
+                            updateVehicle(
+                              vehicle.id,
+                              {
+                                status:
+                                  vehicle.status === 'available'
+                                    ? 'sold'
+                                    : 'available',
+                              },
+                              `Vehicle marked ${
+                                vehicle.status === 'available'
+                                  ? 'sold'
+                                  : 'available'
+                              }.`,
+                            )
+                          }
                           className={
                             vehicle.status === 'available'
-                              ? 'inline-block bg-[#c9e8d0] px-3 py-1 text-xs font-semibold text-[#08723b]'
-                              : 'inline-block bg-[#dce3dc] px-3 py-1 text-xs font-semibold text-[#53645a]'
+                              ? 'inline-block bg-[#c9e8d0] px-3 py-1.5 text-xs font-semibold text-[#08723b] transition hover:bg-[#a9dbb5] disabled:opacity-50'
+                              : 'inline-block bg-[#dce3dc] px-3 py-1.5 text-xs font-semibold text-[#53645a] transition hover:bg-[#c8d4c9] disabled:opacity-50'
                           }
                         >
-                          {vehicle.status}
-                        </span>
+                          {busyId === vehicle.id
+                            ? 'Updating...'
+                            : vehicle.status === 'available'
+                              ? 'Available'
+                              : 'Sold'}
+                        </button>
+                      </td>
+
+                      <td className="px-6 py-5">
+                        <button
+                          disabled={busyId === vehicle.id}
+                          onClick={() =>
+                            updateVehicle(
+                              vehicle.id,
+                              { is_featured: !vehicle.is_featured },
+                              vehicle.is_featured
+                                ? 'Vehicle removed from featured listings.'
+                                : 'Vehicle added to featured listings.',
+                            )
+                          }
+                          className="text-xs font-semibold text-[#08723b] underline underline-offset-4 disabled:opacity-50"
+                        >
+                          {vehicle.is_featured ? '★ Featured' : '☆ Feature'}
+                        </button>
                       </td>
 
                       <td className="px-6 py-5 text-[#54745d]">
                         {new Date(vehicle.created_at).toLocaleDateString()}
+                      </td>
+
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-3">
+                          <Link
+                            to={`/admin/vehicles/${vehicle.id}`}
+                            className="font-semibold text-[#08723b] underline underline-offset-4 hover:text-[#003919]"
+                          >
+                            Edit
+                          </Link>
+
+                          <button
+                            disabled={busyId === vehicle.id}
+                            onClick={() => void handleDelete(vehicle)}
+                            className="font-semibold text-red-700 underline underline-offset-4 hover:text-red-900 disabled:opacity-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </motion.tr>
                   ))}
