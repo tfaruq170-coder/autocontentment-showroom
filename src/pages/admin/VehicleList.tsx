@@ -14,7 +14,14 @@ type DashboardVehicle = {
   price: number | null
   status: 'available' | 'sold'
   is_featured: boolean
+  mileage: number | null
+  transmission: string | null
+  fuel: string | null
   created_at: string
+  vehicle_images: {
+    path: string
+    position: number
+  }[]
 }
 
 const ease = [0.22, 1, 0.36, 1] as const
@@ -75,9 +82,20 @@ export default function VehicleList() {
           .eq('status', 'sold'),
         supabase
           .from('vehicles')
-          .select(
-            'id, make, model, year, price, status, is_featured, created_at',
-          )
+          .select(`
+            id,
+            make,
+            model,
+            year,
+            price,
+            status,
+            is_featured,
+            mileage,
+            transmission,
+            fuel,
+            created_at,
+            vehicle_images(path, position)
+          `)
           .order('created_at', { ascending: false }),
       ])
 
@@ -140,7 +158,7 @@ export default function VehicleList() {
     if (!supabase || busyId) return
 
     const confirmed = window.confirm(
-      `Delete ${vehicle.year} ${vehicle.make} ${vehicle.model}? This action cannot be undone.`,
+      `Are you sure you want to permanently delete ${vehicle.year} ${vehicle.make} ${vehicle.model}? This cannot be undone.`,
     )
 
     if (!confirmed) return
@@ -162,30 +180,8 @@ export default function VehicleList() {
 
     const paths = (images ?? []).map((image) => image.path)
 
-    if (paths.length) {
-      const { error: storageError } = await supabase
-        .storage
-        .from('vehicle-images')
-        .remove(paths)
-
-      if (storageError) {
-        setError(`Could not remove vehicle photos: ${storageError.message}`)
-        setBusyId('')
-        return
-      }
-    }
-
-    const { error: metadataError } = await supabase
-      .from('vehicle_images')
-      .delete()
-      .eq('vehicle_id', vehicle.id)
-
-    if (metadataError) {
-      setError(metadataError.message)
-      setBusyId('')
-      return
-    }
-
+    // Delete the vehicle record first to avoid leaving a broken listing
+    // if the Storage cleanup fails.
     const { error: deleteError } = await supabase
       .from('vehicles')
       .delete()
@@ -193,11 +189,28 @@ export default function VehicleList() {
 
     if (deleteError) {
       setError(deleteError.message)
-    } else {
-      setNotice('Vehicle deleted successfully.')
-      await loadDashboard()
+      setBusyId('')
+      return
     }
 
+    if (paths.length) {
+      const { error: storageError } = await supabase
+        .storage
+        .from('vehicle-images')
+        .remove(paths)
+
+      if (storageError) {
+        setNotice(
+          'Vehicle deleted, but some uploaded photos may need manual cleanup.',
+        )
+      } else {
+        setNotice('Vehicle and its photos deleted successfully.')
+      }
+    } else {
+      setNotice('Vehicle deleted successfully.')
+    }
+
+    await loadDashboard()
     setBusyId('')
   }
 
@@ -209,6 +222,14 @@ export default function VehicleList() {
       currency: 'NGN',
       maximumFractionDigits: 0,
     }).format(price)
+  }
+
+  const getImageUrl = (path: string) => {
+    if (!supabase) return ''
+
+    return supabase.storage
+      .from('vehicle-images')
+      .getPublicUrl(path).data.publicUrl
   }
 
   const filteredVehicles = vehicles.filter((vehicle) =>
@@ -430,7 +451,7 @@ export default function VehicleList() {
                 All vehicles
               </h2>
               <p className="mt-1 text-sm text-[#54745d]">
-                Edit, update or remove your showroom listings.
+                Manage your vehicles, photos and availability.
               </p>
             </div>
 
@@ -451,6 +472,7 @@ export default function VehicleList() {
               aria-label="Search inventory"
               className="w-full max-w-md border border-[#bfd3c2] bg-white px-4 py-3 text-sm text-[#123c24] outline-none focus:border-[#078243]"
             />
+
             <p className="mt-3 text-xs text-[#54745d]">
               Showing {filteredVehicles.length} of {vehicles.length} vehicles
             </p>
@@ -486,41 +508,100 @@ export default function VehicleList() {
               No vehicles match your search.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[950px] text-left text-sm">
-                <thead className="bg-[#d7e8d9] text-xs uppercase tracking-wider text-[#42644b]">
-                  <tr>
-                    <th className="px-6 py-4">Vehicle</th>
-                    <th className="px-6 py-4">Price</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4">Featured</th>
-                    <th className="px-6 py-4">Date added</th>
-                    <th className="px-6 py-4">Actions</th>
-                  </tr>
-                </thead>
+            <div className="grid grid-cols-1 gap-6 p-5 sm:grid-cols-2 sm:p-7 lg:grid-cols-3">
+              {filteredVehicles.map((vehicle, index) => {
+                const sortedImages = [...(vehicle.vehicle_images ?? [])].sort(
+                  (a, b) => a.position - b.position,
+                )
 
-                <tbody>
-                  {filteredVehicles.map((vehicle, index) => (
-                    <motion.tr
-                      key={vehicle.id}
-                      initial={reduceMotion ? false : { opacity: 0, x: -12 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{
-                        duration: 0.4,
-                        delay: reduceMotion ? 0 : Math.min(index * 0.04, 0.3),
-                        ease,
-                      }}
-                      className="border-t border-[#cfdfd1] transition-colors duration-200 hover:bg-[#d9eadb]"
-                    >
-                      <td className="px-6 py-5 font-semibold text-[#003919]">
-                        {vehicle.year} {vehicle.make} {vehicle.model}
-                      </td>
+                const image = sortedImages[0]
+                  ? getImageUrl(sortedImages[0].path)
+                  : ''
 
-                      <td className="px-6 py-5 text-[#42644b]">
+                const specifications = [
+                  vehicle.mileage !== null
+                    ? `Mileage: ${vehicle.mileage.toLocaleString()} km`
+                    : null,
+                  vehicle.transmission
+                    ? `Transmission: ${vehicle.transmission}`
+                    : null,
+                  vehicle.fuel ? `Fuel: ${vehicle.fuel}` : null,
+                ].filter(Boolean)
+
+                return (
+                  <motion.article
+                    key={vehicle.id}
+                    initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.5,
+                      delay: reduceMotion ? 0 : Math.min(index * 0.06, 0.3),
+                      ease,
+                    }}
+                    className="overflow-hidden border border-[#cbdccc] bg-white shadow-sm transition-shadow duration-300 hover:shadow-lg"
+                  >
+                    <div className="relative aspect-[4/3] overflow-hidden bg-[#dce8de]">
+                      {image ? (
+                        <img
+                          src={image}
+                          alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center px-4 text-center text-sm text-[#54745d]">
+                          No vehicle photograph available
+                        </div>
+                      )}
+
+                      <span
+                        className={
+                          vehicle.status === 'available'
+                            ? 'absolute left-4 top-4 bg-[#003919]/85 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.2em] text-white'
+                            : 'absolute left-4 top-4 bg-[#333c35]/90 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.2em] text-white'
+                        }
+                      >
+                        {vehicle.status}
+                      </span>
+
+                      {vehicle.is_featured && (
+                        <span className="absolute right-4 top-4 bg-[#78c995] px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[#002b13]">
+                          ★ Featured
+                        </span>
+                      )}
+
+                      <span className="absolute bottom-0 left-0 h-1 w-full bg-[#078243]" />
+                    </div>
+
+                    <div className="p-5 sm:p-6">
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#078243]">
+                        {vehicle.year} / {vehicle.status === 'sold' ? 'Sold vehicle' : 'Showroom inventory'}
+                      </p>
+
+                      <h3 className="font-display text-2xl leading-tight text-[#003919]">
+                        {vehicle.make} {vehicle.model}
+                      </h3>
+
+                      <p className="mt-4 text-xl font-semibold text-[#078243]">
                         {formatPrice(vehicle.price)}
-                      </td>
+                      </p>
 
-                      <td className="px-6 py-5">
+                      {specifications.length > 0 && (
+                        <div className="mt-5 space-y-2 border-y border-[#dce8de] py-4 text-xs leading-relaxed text-[#607565]">
+                          {specifications.map((specification) => (
+                            <p key={specification}>{specification}</p>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-5 grid grid-cols-2 gap-3">
+                        <Link
+                          to={`/admin/vehicles/${vehicle.id}`}
+                          className="flex min-h-11 items-center justify-center border border-[#078243] px-3 text-center text-[10px] font-bold uppercase tracking-[0.13em] text-[#078243] transition hover:bg-[#078243] hover:text-white"
+                        >
+                          Edit vehicle
+                        </Link>
+
                         <button
                           disabled={busyId === vehicle.id}
                           onClick={() =>
@@ -532,71 +613,50 @@ export default function VehicleList() {
                                     ? 'sold'
                                     : 'available',
                               },
-                              `Vehicle marked ${
-                                vehicle.status === 'available'
-                                  ? 'sold'
-                                  : 'available'
-                              }.`,
+                              vehicle.status === 'available'
+                                ? 'Vehicle marked as sold.'
+                                : 'Vehicle marked as available.',
                             )
                           }
-                          className={
-                            vehicle.status === 'available'
-                              ? 'inline-block bg-[#c9e8d0] px-3 py-1.5 text-xs font-semibold text-[#08723b] transition hover:bg-[#a9dbb5] disabled:opacity-50'
-                              : 'inline-block bg-[#dce3dc] px-3 py-1.5 text-xs font-semibold text-[#53645a] transition hover:bg-[#c8d4c9] disabled:opacity-50'
-                          }
+                          className="min-h-11 border border-[#003919] px-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#003919] transition hover:bg-[#003919] hover:text-white disabled:opacity-50"
                         >
                           {busyId === vehicle.id
                             ? 'Updating...'
                             : vehicle.status === 'available'
-                              ? 'Available'
-                              : 'Sold'}
+                              ? 'Mark sold'
+                              : 'Mark available'}
                         </button>
-                      </td>
+                      </div>
 
-                      <td className="px-6 py-5">
-                        <button
-                          disabled={busyId === vehicle.id}
-                          onClick={() =>
-                            updateVehicle(
-                              vehicle.id,
-                              { is_featured: !vehicle.is_featured },
-                              vehicle.is_featured
-                                ? 'Vehicle removed from featured listings.'
-                                : 'Vehicle added to featured listings.',
-                            )
-                          }
-                          className="text-xs font-semibold text-[#08723b] underline underline-offset-4 disabled:opacity-50"
-                        >
-                          {vehicle.is_featured ? '★ Featured' : '☆ Feature'}
-                        </button>
-                      </td>
+                      <button
+                        disabled={busyId === vehicle.id}
+                        onClick={() => void handleDelete(vehicle)}
+                        className="mt-3 min-h-11 w-full border border-[#b75b5b]/50 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#a74747] transition hover:border-[#a74747] hover:bg-[#a74747] hover:text-white disabled:opacity-50"
+                      >
+                        {busyId === vehicle.id ? 'Please wait...' : 'Delete vehicle'}
+                      </button>
 
-                      <td className="px-6 py-5 text-[#54745d]">
-                        {new Date(vehicle.created_at).toLocaleDateString()}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-3">
-                          <Link
-                            to={`/admin/vehicles/${vehicle.id}`}
-                            className="font-semibold text-[#08723b] underline underline-offset-4 hover:text-[#003919]"
-                          >
-                            Edit
-                          </Link>
-
-                          <button
-                            disabled={busyId === vehicle.id}
-                            onClick={() => void handleDelete(vehicle)}
-                            className="font-semibold text-red-700 underline underline-offset-4 hover:text-red-900 disabled:opacity-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  ))}
-                </tbody>
-              </table>
+                      <button
+                        disabled={busyId === vehicle.id}
+                        onClick={() =>
+                          updateVehicle(
+                            vehicle.id,
+                            { is_featured: !vehicle.is_featured },
+                            vehicle.is_featured
+                              ? 'Vehicle removed from featured listings.'
+                              : 'Vehicle added to featured listings.',
+                          )
+                        }
+                        className="mt-4 w-full text-center text-xs font-semibold text-[#078243] underline underline-offset-4 disabled:opacity-50"
+                      >
+                        {vehicle.is_featured
+                          ? '★ Remove from featured'
+                          : '☆ Feature this vehicle'}
+                      </button>
+                    </div>
+                  </motion.article>
+                )
+              })}
             </div>
           )}
         </motion.section>
