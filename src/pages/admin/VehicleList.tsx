@@ -203,14 +203,18 @@ export default function VehicleList() {
 
             <motion.div
               className="mt-7"
-              whileHover={reduceMotion ? undefined : { y: -3 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+              whileHover={reduceMotion ? undefined : { y: -4, scale: 1.03 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 350, damping: 20 }}
             >
               <Link
                 to="/admin/vehicles/new"
-                className="inline-flex bg-[#78c995] px-7 py-3.5 text-sm font-bold text-[#002b13] transition-colors duration-300 hover:bg-white"
+                className="group inline-flex items-center gap-2 bg-[#78c995] px-7 py-3.5 text-sm font-bold text-[#002b13] shadow-lg shadow-black/10 transition-all duration-300 hover:bg-white hover:shadow-xl"
               >
-                + Add a vehicle
+                <span className="text-lg transition-transform duration-300 group-hover:rotate-90">
+                  +
+                </span>
+                Add a vehicle
               </Link>
             </motion.div>
           </div>
@@ -318,12 +322,21 @@ export default function VehicleList() {
               </p>
             </div>
 
-            <Link
-              to="/admin/vehicles/new"
-              className="bg-[#078243] px-5 py-3 text-sm font-semibold text-white transition duration-300 hover:bg-[#003919]"
+            <motion.div
+              whileHover={reduceMotion ? undefined : { y: -3, scale: 1.03 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 350, damping: 20 }}
             >
-              + Add vehicle
-            </Link>
+              <Link
+                to="/admin/vehicles/new"
+                className="group inline-flex items-center gap-2 bg-[#078243] px-5 py-3 text-sm font-semibold text-white shadow-md transition-all duration-300 hover:bg-[#003919] hover:shadow-lg"
+              >
+                <span className="text-lg transition-transform duration-300 group-hover:rotate-90">
+                  +
+                </span>
+                Add vehicle
+              </Link>
+            </motion.div>
           </div>
 
           {loading ? (
